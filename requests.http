@@ -1,0 +1,61 @@
+@baseUrl =  http://localhost:3333
+
+### 1. Health Check
+GET {{baseUrl}}/health
+
+### 2. Criar Usuario 1(Remetente)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+    "name": "Felipe",
+    "email": "Felipe@teste.com",
+    "password": "123456" 
+}
+
+### 3. Criar usuario 2 (Destinatario)
+
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+    "name": "Silmara",
+    "email": "Silmara@teste.com",
+    "password": "654321"
+}
+
+### 4. Fazer Login e capturar o Token JWT automaticamente
+# @name login
+POST {{baseUrl}}/sessions
+Content-Type: application/json
+
+{
+    "email": "Felipe@teste.com",
+    "password": "123456"
+}
+
+###
+@token = {{login.response.body.token}}
+
+### 5. Depositar R$ 100,00 (10000 centavos) na carteira do Felipe
+POST {{baseUrl}}/wallet/deposit
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "amount": 10000
+}
+
+### 6. Tranferir R$ 35,50 (3550 centavos) para Silmara
+POST {{baseUrl}}/wallet/transfer
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "receiverEmail": "Silmara@teste.com",
+    "amount": 3550
+}
+
+### 7. Consultar saldo e extrato do Felipe
+GET {{baseUrl}}/wallet
+Authorization: Bearer {{token}}
