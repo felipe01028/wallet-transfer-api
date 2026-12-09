@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, formatCentsToBRL, parseBRLToCents, type User, type WalletData } from './services/api';
 import './App.css';
-import { isReadable } from 'node:stream';
 
 export function App(){
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('@wallet:token'));
@@ -10,7 +9,7 @@ export function App(){
     return saved ? JSON.parse(saved) : null;
   });
 
-  const [isrRegistering,setIsRegistering] useState(false);
+  const [isRegistering,setIsRegistering] = useState(false);
   const [name,setName] = useState('');
   const [email,setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,16 +36,16 @@ export function App(){
       if(err instanceof Error && err.message.toLowerCase().includes('token')){
         handleLogout();
       }else{
-        setError(err instanceof Error && err.message ) : 'Erro ao carregar a carteira');
+        setError(err instanceof Error ? err.message  : 'Erro ao carregar a carteira');
       }
     }
   }
 
-  userEffect(() => {
+  useEffect(() => {
     if(token){
       loadWallet(token);
     }
-  }), [token];
+  }, [token]);
 
   async function handleAuthSubmit(e: FormEvent){
     e.preventDefault();
@@ -54,7 +53,7 @@ export function App(){
     setLoading(true);
 
     try{
-      if(isrRegistering){
+      if(isRegistering){
         await api.register(name,email,password);
         setSuccess('Conta criada com sucesso! Fazendo login...');
       }
@@ -82,60 +81,231 @@ export function App(){
     clearFeedback();
   }
 
-  async function handleLogin(e: FormEvent) {
+  async function handleDeposit(e: FormEvent){
     e.preventDefault();
-    setError(null);
-    
+    if(!token) return;
+    clearFeedback();
+
+    const amountInCents = parseBRLToCents(deposit);
+    if(amountInCents <=0 ){
+      setError('Digite um valor valido para deposito');
+      return;
+    }
+
+    setLoading(true);
     try{
-      const data = await api.login(email, password);
-      localStorage.setItem('wallet:token',data.token);
-      setToken(data.token);
-    }catch(err){
-      if(err instanceof Error){
-        setError(err.message);
-      }
+      await api.deposit(token, amountInCents);
+      setdeposit('');
+      setSuccess(`Deposito de ${formatCentsToBRL(amountInCents)} realizado!`);
+      await loadWallet(token);
+    }catch (err){
+      setError(err instanceof Error ? err.message : 'Erro ao depositar');
+    }finally{
+      setLoading(false);
     }
   }
 
-  if(token){
-    return(
-      <div>
-        <h1>Logado com Sucesso</h1>
-        <p>Token JWT salvo no navegador.</p>
-        <button onClick ={() => setToken(null)}>Sair</button>
+  async function hadleTransfer(e: FormEvent){
+    e.preventDefault();
+    if(!token) return;
+    clearFeedback();
+
+    const amountInCents = parseBRLToCents(transferValue);
+    if(amountInCents <= 0 ){
+      setError('Digite um valor valido para transferencia');
+      return;
+    }
+
+    setLoading(true);
+    try{
+      await api.transfer(token,receiverEmail.trim(),amountInCents);
+      setTransferValue('');
+      setReceiverEmail('');
+      setSuccess(`Transferencia de ${formatCentsToBRL(amountInCents)} enviada para ${receiverEmail}`);
+      await loadWallet(token);
+    }catch(err){
+      setError(err instanceof Error ? err.message : 'Erro ao transferir');
+    }finally{
+      setLoading(false);
+    }
+  }
+
+  const allTransactions =  wallet ? [
+    ...wallet.sentTransactions.map((tx) => ({ ...tx, direction: 'OUT' as const })),
+        ...wallet.receivedTransactions.map((tx) => ({ ...tx, direction: 'IN' as const })),
+      ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    : [];
+
+  if(!token || !user){
+    return (
+      <div className="auth-container">
+        <div className="card auth-card">
+          <h1>Wallet Transfer</h1>
+          <p className="subtitle">Carteira Digital com Transações ACID</p>
+
+          <div className="tabs">
+            <button
+              type="button"
+              className={!isRegistering ? 'active' : ''}
+              onClick={() => { setIsRegistering(false); clearFeedback(); }}
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              className={isRegistering ? 'active' : ''}
+              onClick={() => { setIsRegistering(true); clearFeedback(); }}
+            >
+              Criar Conta
+            </button>
+          </div>
+
+          {error && <div className="alert error">{error}</div>}
+          {success && <div className="alert success">{success}</div>}
+
+          <form onSubmit={handleAuthSubmit} className="form">
+            {isRegistering && (
+              <label>
+                Nome Completo
+                <input
+                  type="text"
+                  placeholder="Ex: Felipe Corrêa"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </label>
+            )}
+
+            <label>
+              E-mail
+              <input
+                type="email"
+                placeholder="Felipe@teste.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </label>
+
+            <label>
+              Senha
+              <input
+                type="password"
+                placeholder="******"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+              />
+            </label>
+
+            <button type="submit" className="btn-primary" disabled={loading}>
+              {loading ? 'Aguarde...' : isRegistering ? 'Cadastrar e Entrar' : 'Acessar Carteira'}
+            </button>
+          </form>
+        </div>
       </div>
     );
   }
-
   return(
-    <div>
-      <h1>Entrar na Carteira</h1>
-
-      {error && <p style={{ color: 'red' }}>{error}</p>}
-
-      <form onSubmit={handleLogin}>
+    <div className="dashboard">
+      <header className="topbar">
         <div>
-          <label>Email:</label>
-          <input 
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+          <h2>Olá, {user.name}</h2>
+          <span className="user-email">{user.email}</span>
         </div>
+        <button onClick={handleLogout} className="btn-logout">
+          Sair
+        </button>
+      </header>
 
-        <div>
-        <label>Senha?</label>
-        <input 
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          />
-        </div>
+      {error && <div className="alert error">{error}</div>}
+      {success && <div className="alert success">{success}</div>}
 
-        <button type="submit">Entrar</button>
-      </form>
+      <section className="card balance-card">
+        <span>Saldo Disponível</span>
+        <h1>{wallet ? formatCentsToBRL(wallet.balance) : 'Carregando...'}</h1>
+      </section>
+
+      <div className="actions-grid">
+        <section className="card">
+          <h3>Depositar na Carteira</h3>
+          <form onSubmit={handleDeposit} className="form">
+            <label>
+              Valor (R$)
+              <input
+                type="text"
+                placeholder="Ex: 100,00"
+                value={deposit}
+                onChange={(e) => setdeposit(e.target.value)}
+                required
+              />
+            </label>
+            <button type="submit" className="btn-primary" disabled={loading}>
+              Confirmar Depósito
+            </button>
+          </form>
+        </section>
+
+        <section className="card">
+          <h3>Transferir via E-mail</h3>
+          <form onSubmit={hadleTransfer} className="form">
+            <label>
+              E-mail do Destinatário
+              <input
+                type="email"
+                placeholder="Silmara@teste.com"
+                value={receiverEmail}
+                onChange={(e) => setReceiverEmail(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Valor (R$)
+              <input
+                type="text"
+                placeholder="Ex: 35,50"
+                value={transferValue}
+                onChange={(e) => setTransferValue(e.target.value)}
+                required
+              />
+            </label>
+            <button type="submit" className="btn-transfer" disabled={loading}>
+              Enviar Transferência
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <section className="card">
+        <h3>Extrato Recente</h3>
+        {allTransactions.length === 0 ? (
+          <p className="empty">Nenhuma movimentação encontrada ainda.</p>
+        ) : (
+          <ul className="tx-list">
+            {allTransactions.map((tx) => (
+              <li key={tx.id} className="tx-item">
+                <div>
+                  <strong>
+                    {tx.type === 'DEPOSIT'
+                      ? 'Depósito em Conta'
+                      : tx.direction === 'OUT'
+                        ? 'Transferência Enviada'
+                        : 'Transferência Recebida'}
+                  </strong>
+                  <span className="tx-date">
+                    {new Date(tx.createdAt).toLocaleString('pt-BR')}
+                  </span>
+                </div>
+                <span className={`tx-amount ${tx.direction === 'IN' ? 'in' : 'out'}`}>
+                  {tx.direction === 'IN' ? '+' : '-'} {formatCentsToBRL(tx.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

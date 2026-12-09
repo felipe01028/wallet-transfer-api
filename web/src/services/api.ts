@@ -3,7 +3,7 @@ const API_URL = 'http://localhost:3333';
 export interface User{
     id: string;
     name: string;
-    emial: string;
+    email: string;
 }
 
 export interface Transaction{
@@ -31,7 +31,7 @@ export function formatCentsToBRL(cents:number): string {
     });
 }
 
-export function ParseBRLToCents(valueStr: string): number {
+export function parseBRLToCents(valueStr: string): number {
     const normalized = valueStr.replace(',','.').trim();
     const parsed = Number(normalized);
     if(Number.isNaN(parsed) || parsed <= 0) return 0;
