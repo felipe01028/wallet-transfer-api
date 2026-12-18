@@ -2,77 +2,77 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, formatCentsToBRL, parseBRLToCents, type User, type WalletData } from './services/api';
 import './App.css';
 
-export function App(){
+export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('@wallet:token'));
-  const [user,setUser] = useState<User | null>(() => {
+  const [user, setUser] = useState<User | null>(() => {
     const saved = localStorage.getItem('@wallet:user');
     return saved ? JSON.parse(saved) : null;
   });
 
-  const [isRegistering,setIsRegistering] = useState(false);
-  const [name,setName] = useState('');
-  const [email,setEmail] = useState('');
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  const [wallet,setWallet] = useState<WalletData | null>(null);
-  const [deposit,setdeposit] = useState('');
-  const [receiverEmail,setReceiverEmail] = useState('');  
-  const [transferValue,setTransferValue] = useState('');
+  const [wallet, setWallet] = useState<WalletData | null>(null);
+  const [deposit, setDeposit] = useState('');
+  const [receiverEmail, setReceiverEmail] = useState('');
+  const [transferValue, setTransferValue] = useState('');
 
-  const [loading,setLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  function clearFeedback(){
+  function clearFeedback() {
     setError(null);
     setSuccess(null);
   }
 
-  async function loadWallet(currentToken: string){
-    try{
+  async function loadWallet(currentToken: string) {
+    try {
       const data = await api.getWallet(currentToken);
       setWallet(data);
-    }catch (err){
-      if(err instanceof Error && err.message.toLowerCase().includes('token')){
+    } catch (err) {
+      if (err instanceof Error && err.message.toLowerCase().includes('token')) {
         handleLogout();
-      }else{
-        setError(err instanceof Error ? err.message  : 'Erro ao carregar a carteira');
+      } else {
+        setError(err instanceof Error ? err.message : 'Erro ao carregar a carteira');
       }
     }
   }
 
   useEffect(() => {
-    if(token){
+    if (token) {
       loadWallet(token);
     }
   }, [token]);
 
-  async function handleAuthSubmit(e: FormEvent){
+  async function handleAuthSubmit(e: FormEvent) {
     e.preventDefault();
     clearFeedback();
     setLoading(true);
 
-    try{
-      if(isRegistering){
-        await api.register(name,email,password);
+    try {
+      if (isRegistering) {
+        await api.register(name, email, password);
         setSuccess('Conta criada com sucesso! Fazendo login...');
       }
 
-      const session = await api.login(email,password);
-      localStorage.setItem('@wallettoken',session.token);
+      const session = await api.login(email, password);
+      localStorage.setItem('@wallet:token', session.token);
       localStorage.setItem('@wallet:user', JSON.stringify(session.user));
       setToken(session.token);
       setUser(session.user);
       setName('');
       setPassword('');
-    }catch (err){
-      setError(err instanceof Error ? err.message : 'Falha na autentificação');
-    }finally{
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha na autenticação');
+    } finally {
       setLoading(false);
     }
   }
 
-  async function handleLogout(){
+  async function handleLogout() {
     localStorage.removeItem('@wallet:token');
     localStorage.removeItem('@wallet:user');
     setToken(null);
@@ -81,62 +81,64 @@ export function App(){
     clearFeedback();
   }
 
-  async function handleDeposit(e: FormEvent){
+  async function handleDeposit(e: FormEvent) {
     e.preventDefault();
-    if(!token) return;
+    if (!token) return;
     clearFeedback();
 
-    const amountInCents = parseBRLToCents(deposit);
-    if(amountInCents <=0 ){
-      setError('Digite um valor valido para deposito');
+    const amountInCents = Math.round(parseBRLToCents(deposit));
+    if (!Number.isInteger(amountInCents) || amountInCents <= 0) {
+      setError('Digite um valor válido para depósito');
       return;
     }
 
     setLoading(true);
-    try{
+    try {
       await api.deposit(token, amountInCents);
-      setdeposit('');
-      setSuccess(`Deposito de ${formatCentsToBRL(amountInCents)} realizado!`);
+      setDeposit('');
+      setSuccess(`Depósito de ${formatCentsToBRL(amountInCents)} realizado!`);
       await loadWallet(token);
-    }catch (err){
+    } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao depositar');
-    }finally{
+    } finally {
       setLoading(false);
     }
   }
 
-  async function hadleTransfer(e: FormEvent){
+  async function handleTransfer(e: FormEvent) {
     e.preventDefault();
-    if(!token) return;
+    if (!token) return;
     clearFeedback();
 
-    const amountInCents = parseBRLToCents(transferValue);
-    if(amountInCents <= 0 ){
-      setError('Digite um valor valido para transferencia');
+    const amountInCents = Math.round(parseBRLToCents(transferValue));
+    if (!Number.isInteger(amountInCents) || amountInCents <= 0) {
+      setError('Digite um valor válido para transferência');
       return;
     }
 
     setLoading(true);
-    try{
-      await api.transfer(token,receiverEmail.trim(),amountInCents);
+    try {
+      const targetEmail = receiverEmail.trim();
+      await api.transfer(token, targetEmail, amountInCents);
       setTransferValue('');
       setReceiverEmail('');
-      setSuccess(`Transferencia de ${formatCentsToBRL(amountInCents)} enviada para ${receiverEmail}`);
+      setSuccess(`Transferência de ${formatCentsToBRL(amountInCents)} enviada para ${targetEmail}`);
       await loadWallet(token);
-    }catch(err){
+    } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao transferir');
-    }finally{
+    } finally {
       setLoading(false);
     }
   }
 
-  const allTransactions =  wallet ? [
-    ...wallet.sentTransactions.map((tx) => ({ ...tx, direction: 'OUT' as const })),
+  const allTransactions = wallet
+    ? [
+        ...wallet.sentTransactions.map((tx) => ({ ...tx, direction: 'OUT' as const })),
         ...wallet.receivedTransactions.map((tx) => ({ ...tx, direction: 'IN' as const })),
       ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     : [];
 
-  if(!token || !user){
+  if (!token || !user) {
     return (
       <div className="auth-container">
         <div className="card auth-card">
@@ -147,14 +149,20 @@ export function App(){
             <button
               type="button"
               className={!isRegistering ? 'active' : ''}
-              onClick={() => { setIsRegistering(false); clearFeedback(); }}
+              onClick={() => {
+                setIsRegistering(false);
+                clearFeedback();
+              }}
             >
               Entrar
             </button>
             <button
               type="button"
               className={isRegistering ? 'active' : ''}
-              onClick={() => { setIsRegistering(true); clearFeedback(); }}
+              onClick={() => {
+                setIsRegistering(true);
+                clearFeedback();
+              }}
             >
               Criar Conta
             </button>
@@ -208,7 +216,8 @@ export function App(){
       </div>
     );
   }
-  return(
+
+  return (
     <div className="dashboard">
       <header className="topbar">
         <div>
@@ -238,7 +247,7 @@ export function App(){
                 type="text"
                 placeholder="Ex: 100,00"
                 value={deposit}
-                onChange={(e) => setdeposit(e.target.value)}
+                onChange={(e) => setDeposit(e.target.value)}
                 required
               />
             </label>
@@ -250,7 +259,7 @@ export function App(){
 
         <section className="card">
           <h3>Transferir via E-mail</h3>
-          <form onSubmit={hadleTransfer} className="form">
+          <form onSubmit={handleTransfer} className="form">
             <label>
               E-mail do Destinatário
               <input

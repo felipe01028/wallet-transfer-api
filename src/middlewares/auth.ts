@@ -8,7 +8,7 @@ interface tokenPayload{
 export async function verifyJwt(request: FastifyRequest, reply: FastifyReply){
     const authHeader = request.headers.authorization;
     if(!authHeader){
-        return reply.status(401).send({message: 'Token de autentificacao nao fornecido'});
+        return reply.status(401).send({message: 'Token de autentificacao não fornecido'});
     }
 
     const [scheme,token] = authHeader.split(' ');
